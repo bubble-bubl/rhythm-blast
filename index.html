@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rhythm Blast</title>
+<style>
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: #07071a;
+  color: #fff;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bg {
+  position: fixed; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(131,56,236,.18), transparent),
+    radial-gradient(ellipse 50% 70% at -5%  50%, rgba(58,134,255,.1),   transparent),
+    radial-gradient(ellipse 50% 70% at 105% 50%, rgba(255,0,110,.1),    transparent);
+}
+
+/* ─── screens ─── */
+.screen {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none;
+  transition: opacity .25s;
+}
+.screen.active { opacity: 1; pointer-events: all; }
+
+/* ─── menu ─── */
+.logo {
+  font-size: 2.8rem; font-weight: 900; letter-spacing: .22em;
+  background: linear-gradient(135deg, #ff006e 0%, #8338ec 50%, #3a86ff 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.logo-sub {
+  font-size: .72rem; letter-spacing: .45em;
+  color: rgba(255,255,255,.28); margin-bottom: 2.4rem;
+}
+.diff-row { display:flex; gap:.5rem; margin-bottom:1.4rem; }
+.diff-btn {
+  padding: .42rem 1.1rem; border-radius: 20px;
+  border: 1px solid rgba(255,255,255,.15);
+  background: transparent; color: rgba(255,255,255,.45);
+  font-size: .76rem; font-weight: 600; letter-spacing: .1em; cursor: pointer;
+  transition: all .15s;
+}
+.diff-btn:hover, .diff-btn.on {
+  border-color: #8338ec; color: #fff; background: rgba(131,56,236,.28);
+}
+
+.song-list { display:flex; flex-direction:column; gap:.7rem; width:380px; margin-bottom:1.5rem; }
+.song-card {
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08);
+  border-radius: 12px; padding: 1.1rem 1.4rem;
+  display: flex; align-items: center; justify-content: space-between;
+  cursor: pointer; transition: all .15s;
+}
+.song-card:hover {
+  background: rgba(255,255,255,.08); border-color: rgba(131,56,236,.6);
+  transform: translateY(-2px); box-shadow: 0 6px 24px rgba(131,56,236,.2);
+}
+.song-card h3 { font-size:1rem; font-weight:700; margin-bottom:.2rem; }
+.song-card .meta { font-size:.74rem; color: rgba(255,255,255,.4); }
+.song-hs { font-size:.8rem; font-weight:700; color: rgba(255,210,10,.75); white-space:nowrap; }
+
+.key-hint { font-size:.7rem; letter-spacing:.35em; color: rgba(255,255,255,.2); }
+
+/* ─── game wrap ─── */
+#game-wrap {
+  position: relative; width: 400px; height: 100vh; overflow: hidden;
+}
+
+#progress {
+  position: absolute; top:0; left:0; height: 3px;
+  background: linear-gradient(90deg, #8338ec, #3a86ff);
+  z-index: 30; transition: width .12s linear;
+}
+
+/* lanes */
+#lanes { position: absolute; inset: 0; display: flex; }
+.lane { flex:1; position:relative; border-right: 1px solid rgba(255,255,255,.04); }
+.lane:last-child { border-right: none; }
+.lane-glow { position:absolute; inset:0; opacity:0; transition: opacity .07s; }
+.lane[data-l="0"] .lane-glow { background: linear-gradient(to bottom,transparent 55%,rgba(255,0,110,.18)); }
+.lane[data-l="1"] .lane-glow { background: linear-gradient(to bottom,transparent 55%,rgba(255,190,11,.18)); }
+.lane[data-l="2"] .lane-glow { background: linear-gradient(to bottom,transparent 55%,rgba(58,134,255,.18)); }
+.lane[data-l="3"] .lane-glow { background: linear-gradient(to bottom,transparent 55%,rgba(131,56,236,.18)); }
+.lane.lit .lane-glow { opacity: 1; }
+
+/* notes layer */
+#nl { position:absolute; inset:0; pointer-events:none; }
+
+/* hit line */
+#hl {
+  position: absolute; left:0; right:0; height:3px;
+  background: rgba(255,255,255,.3); bottom: 90px; z-index:10;
+}
+#hl::after {
+  content:''; position:absolute; inset:-3px;
+  background: rgba(255,255,255,.15); filter: blur(5px);
+}
+
+/* key buttons */
+#keys { position:absolute; bottom:14px; left:0; right:0; display:flex; padding:0 4px; gap:4px; }
+.kb {
+  flex:1; height:62px; border-radius:9px; border:2px solid;
+  display:flex; align-items:center; justify-content:center;
+  font-size:1.25rem; font-weight:800; cursor:pointer;
+  user-select:none; touch-action:none;
+  transition: transform .06s, box-shadow .06s, background .06s;
+}
+.kb[data-l="0"] { border-color:#ff006e; color:#ff006e; }
+.kb[data-l="1"] { border-color:#ffbe0b; color:#ffbe0b; }
+.kb[data-l="2"] { border-color:#3a86ff; color:#3a86ff; }
+.kb[data-l="3"] { border-color:#8338ec; color:#8338ec; }
+.kb[data-l="0"].on { background:rgba(255,0,110,.22);   box-shadow:0 0 22px rgba(255,0,110,.55);   transform:scale(.92); }
+.kb[data-l="1"].on { background:rgba(255,190,11,.22);  box-shadow:0 0 22px rgba(255,190,11,.55);  transform:scale(.92); }
+.kb[data-l="2"].on { background:rgba(58,134,255,.22);  box-shadow:0 0 22px rgba(58,134,255,.55);  transform:scale(.92); }
+.kb[data-l="3"].on { background:rgba(131,56,236,.22);  box-shadow:0 0 22px rgba(131,56,236,.55);  transform:scale(.92); }
+
+/* HUD */
+#hud {
+  position:absolute; top:16px; left:0; right:0;
+  display:flex; flex-direction:column; align-items:center;
+  z-index:20; pointer-events:none;
+}
+#hud-score { font-size:2.2rem; font-weight:900; line-height:1; }
+#hud-combo { font-size:1.05rem; font-weight:700; color:#ffd60a; min-height:1.3rem; }
+#hud-title { font-size:.65rem; color:rgba(255,255,255,.22); letter-spacing:.18em; margin-top:2px; }
+
+/* notes */
+.nt {
+  position:absolute; border-radius:5px; border:1px solid;
+  pointer-events:none;
+  box-shadow: 0 0 8px currentColor;
+}
+.nt[data-l="0"] { background:rgba(255,0,110,.85);   border-color:rgba(255,90,150,.9);  color:#ff006e; }
+.nt[data-l="1"] { background:rgba(255,190,11,.85);  border-color:rgba(255,215,70,.9);  color:#ffbe0b; }
+.nt[data-l="2"] { background:rgba(58,134,255,.85);  border-color:rgba(110,170,255,.9); color:#3a86ff; }
+.nt[data-l="3"] { background:rgba(131,56,236,.85);  border-color:rgba(175,110,255,.9); color:#8338ec; }
+
+/* judgement */
+.jt {
+  position:absolute; font-size:.95rem; font-weight:900;
+  letter-spacing:.1em; pointer-events:none; z-index:50;
+  transform: translateX(-50%);
+  animation: jf .42s ease-out forwards;
+  text-shadow: 0 0 12px currentColor;
+}
+@keyframes jf {
+  0%   { opacity:1; transform:translateX(-50%) translateY(0)    scale(1.3); }
+  100% { opacity:0; transform:translateX(-50%) translateY(-38px) scale(1); }
+}
+
+/* countdown */
+#cd {
+  position:absolute; inset:0; display:flex;
+  align-items:center; justify-content:center;
+  font-size:5.5rem; font-weight:900; z-index:100;
+  background: rgba(7,7,26,.7); pointer-events:none;
+}
+#cd.hide { display:none; }
+
+/* pause */
+#po {
+  position:absolute; inset:0; background:rgba(7,7,26,.88);
+  display:none; flex-direction:column;
+  align-items:center; justify-content:center; z-index:200; gap:1.2rem;
+}
+#po.show { display:flex; }
+#po h2 { font-size:2.2rem; letter-spacing:.3em; }
+
+/* ─── result ─── */
+.rc {
+  background: rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1);
+  border-radius:20px; padding:2.5rem 3rem; text-align:center; min-width:340px;
+}
+.r-song { font-size:.82rem; color:rgba(255,255,255,.45); letter-spacing:.1em; margin-bottom:.4rem; }
+.r-grade { font-size:5.5rem; font-weight:900; line-height:1; margin:.2rem 0; }
+.r-score { font-size:2.4rem; font-weight:900; margin:.4rem 0; }
+.r-stats {
+  display:flex; justify-content:center; gap:2rem;
+  font-size:.8rem; color:rgba(255,255,255,.55); margin:.9rem 0;
+}
+.r-stats span { font-weight:700; font-size:.95rem; display:block; margin-top:.2rem; }
+.r-hs { font-size:.78rem; color:rgba(255,210,10,.75); min-height:1.1rem; margin-bottom:1.1rem; }
+.brow { display:flex; gap:.6rem; justify-content:center; }
+.btn {
+  padding:.68rem 1.8rem; border-radius:25px; border:none;
+  font-size:.88rem; font-weight:700; cursor:pointer; transition: all .15s;
+}
+.bp { background:linear-gradient(135deg,#8338ec,#3a86ff); color:#fff; }
+.bs { background:rgba(255,255,255,.08); color:rgba(255,255,255,.65); border:1px solid rgba(255,255,255,.1); }
+.btn:hover { transform:translateY(-2px); filter:brightness(1.2); }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+
+<!-- ── MENU ── -->
+<div class="screen active" id="screen-menu">
+  <div class="logo">RHYTHM BLAST</div>
+  <div class="logo-sub">4-LANE RHYTHM GAME</div>
+  <div class="diff-row">
+    <button class="diff-btn on" data-d="easy">EASY</button>
+    <button class="diff-btn"    data-d="normal">NORMAL</button>
+    <button class="diff-btn"    data-d="hard">HARD</button>
+  </div>
+  <div class="song-list" id="song-list"></div>
+  <div class="key-hint">D · F · J · K</div>
+</div>
+
+<!-- ── GAME ── -->
+<div class="screen" id="screen-game">
+  <div id="game-wrap">
+    <div id="progress" style="width:0%"></div>
+    <div id="lanes">
+      <div class="lane" data-l="0"><div class="lane-glow"></div></div>
+      <div class="lane" data-l="1"><div class="lane-glow"></div></div>
+      <div class="lane" data-l="2"><div class="lane-glow"></div></div>
+      <div class="lane" data-l="3"><div class="lane-glow"></div></div>
+    </div>
+    <div id="nl"></div>
+    <div id="hl"></div>
+    <div id="keys">
+      <div class="kb" data-l="0">D</div>
+      <div class="kb" data-l="1">F</div>
+      <div class="kb" data-l="2">J</div>
+      <div class="kb" data-l="3">K</div>
+    </div>
+    <div id="hud">
+      <div id="hud-score">0</div>
+      <div id="hud-combo"></div>
+      <div id="hud-title"></div>
+    </div>
+    <div id="cd" class="hide"></div>
+    <div id="po">
+      <h2>PAUSED</h2>
+      <div class="brow">
+        <button class="btn bp" id="btn-resume">계속하기</button>
+        <button class="btn bs" id="btn-quit">포기하기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── RESULT ── -->
+<div class="screen" id="screen-result">
+  <div class="rc">
+    <div class="r-song" id="r-song"></div>
+    <div class="r-grade" id="r-grade"></div>
+    <div class="r-score" id="r-score"></div>
+    <div class="r-stats">
+      <div>PERFECT<span id="r-p" style="color:#ffd60a"></span></div>
+      <div>GOOD<span    id="r-g" style="color:#3a86ff"></span></div>
+      <div>MISS<span    id="r-m" style="color:#ff006e"></span></div>
+      <div>COMBO<span   id="r-c" style="color:#8338ec"></span></div>
+    </div>
+    <div class="r-hs" id="r-hs"></div>
+    <div class="brow">
+      <button class="btn bp" id="btn-retry">다시하기</button>
+      <button class="btn bs" id="btn-menu">메뉴</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ══════════════════════════════════════
+//  AUDIO
+// ══════════════════════════════════════
+let AC = null;
+function ensureAC() {
+  if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+  if (AC.state === 'suspended') AC.resume();
+}
+
+const LANE_FREQS = [261.63, 329.63, 392.00, 523.25];
+
+function playHit(lane) {
+  if (!AC) return;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.connect(g); g.connect(AC.destination);
+  o.type = 'square';
+  const f = LANE_FREQS[lane], t = AC.currentTime;
+  o.frequency.setValueAtTime(f, t);
+  o.frequency.exponentialRampToValueAtTime(f * .55, t + .09);
+  g.gain.setValueAtTime(.11, t);
+  g.gain.exponentialRampToValueAtTime(.001, t + .1);
+  o.start(t); o.stop(t + .1);
+}
+
+function playMiss() {
+  if (!AC) return;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.connect(g); g.connect(AC.destination);
+  o.type = 'sawtooth'; o.frequency.value = 75;
+  const t = AC.currentTime;
+  g.gain.setValueAtTime(.07, t);
+  g.gain.exponentialRampToValueAtTime(.001, t + .13);
+  o.start(t); o.stop(t + .13);
+}
+
+// beat scheduler
+let bgTimer = null, bgBeat = 0, bgNext = 0, bgBpm = 128;
+const LOOK = .1, TICK = 28;
+
+function startBeat(bpm) {
+  stopBeat();
+  if (!AC) return;
+  bgBpm = bpm; bgBeat = 0; bgNext = AC.currentTime + .05;
+  bgTimer = setInterval(scheduleBg, TICK);
+}
+
+function stopBeat() { if (bgTimer) { clearInterval(bgTimer); bgTimer = null; } }
+
+function scheduleBg() {
+  if (!AC) return;
+  const dur = 60 / bgBpm;
+  while (bgNext < AC.currentTime + LOOK) {
+    scheduleDrum(bgNext, bgBeat);
+    bgNext += dur; bgBeat++;
+  }
+}
+
+function noise(len) {
+  const buf = AC.createBuffer(1, len, AC.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return buf;
+}
+
+function scheduleDrum(t, beat) {
+  // kick
+  { const o = AC.createOscillator(), g = AC.createGain();
+    o.connect(g); g.connect(AC.destination);
+    o.frequency.setValueAtTime(130, t);
+    o.frequency.exponentialRampToValueAtTime(.01, t + .28);
+    g.gain.setValueAtTime(.28, t);
+    g.gain.exponentialRampToValueAtTime(.001, t + .28);
+    o.start(t); o.stop(t + .28); }
+
+  // snare on 2 and 4
+  if (beat % 4 === 1 || beat % 4 === 3) {
+    const s = AC.createBufferSource(), g = AC.createGain(), f = AC.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = .6;
+    s.buffer = noise(~~(AC.sampleRate * .09));
+    s.connect(f); f.connect(g); g.connect(AC.destination);
+    g.gain.setValueAtTime(.18, t);
+    g.gain.exponentialRampToValueAtTime(.001, t + .09);
+    s.start(t); s.stop(t + .09);
+  }
+
+  // hi-hat (8th notes)
+  const hd = 60 / bgBpm / 2;
+  for (let h = 0; h < 2; h++) {
+    const ht = t + h * hd;
+    const s = AC.createBufferSource(), g = AC.createGain(), f = AC.createBiquadFilter();
+    f.type = 'highpass'; f.frequency.value = 8000;
+    s.buffer = noise(~~(AC.sampleRate * .035));
+    s.connect(f); f.connect(g); g.connect(AC.destination);
+    const v = h === 0 ? .09 : .055;
+    g.gain.setValueAtTime(v, ht);
+    g.gain.exponentialRampToValueAtTime(.001, ht + .035);
+    s.start(ht); s.stop(ht + .035);
+  }
+}
+
+// ══════════════════════════════════════
+//  SONGS
+// ══════════════════════════════════════
+const SONGS = [
+  { id:'neon',  name:'Neon Rush',      artist:'Cyber Beat', bpm:128, dur:56000, color:'#ff006e' },
+  { id:'cyber', name:'Cyber Drive',    artist:'SynthWave',  bpm:165, dur:50000, color:'#3a86ff' },
+  { id:'mid',   name:'Midnight Pulse', artist:'Lo-Fi AI',   bpm: 90, dur:60000, color:'#8338ec' },
+];
+
+// seeded RNG
+function mkRng(seed) {
+  let s = seed >>> 0;
+  return () => { s = (Math.imul(1664525, s) + 1013904223) >>> 0; return s / 0xFFFFFFFF; };
+}
+
+function buildMap(bpm, diff, dur) {
+  const beat = 60000 / bpm;
+  const div = diff === 'hard' ? 4 : diff === 'normal' ? 2 : 1;
+  const step = beat / div;
+  const skip = diff === 'hard' ? .1 : diff === 'normal' ? .22 : .38;
+
+  const pats = {
+    easy:   [[0],[1],[2],[3],[0,2],[1,3]],
+    normal: [[0],[1],[2],[3],[0,2],[1,3],[0,1],[2,3],[0,3],[1,2]],
+    hard:   [[0],[1],[2],[3],[0,2],[1,3],[0,1],[2,3],[0,1,3],[0,2,3],[1,2,3],[0,1,2]],
+  };
+  const p = pats[diff];
+
+  const rng = mkRng(bpm * 137 + dur + {easy:1,normal:2,hard:3}[diff] * 7919);
+  const notes = [];
+
+  for (let t = beat * 4; t < dur - beat * 4; t += step) {
+    if (rng() < skip) continue;
+    const pat = p[Math.floor(rng() * p.length)];
+    for (const lane of pat) notes.push({ time: t, lane });
+  }
+  return notes.sort((a, b) => a.time - b.time);
+}
+
+// ══════════════════════════════════════
+//  HIGH SCORES  (session only)
+// ══════════════════════════════════════
+const HS = {};
+const hsKey = (id, d) => `${id}_${d}`;
+const getHS = (id, d) => HS[hsKey(id,d)] || 0;
+const setHS = (id, d, v) => { const k = hsKey(id,d); if (!HS[k] || v > HS[k]) HS[k] = v; };
+
+// ══════════════════════════════════════
+//  SCREEN SWITCHING
+// ══════════════════════════════════════
+const SCREENS = ['menu','game','result'];
+function show(name) {
+  SCREENS.forEach(s => document.getElementById(`screen-${s}`).classList.toggle('active', s === name));
+}
+
+// ══════════════════════════════════════
+//  MENU
+// ══════════════════════════════════════
+let curDiff = 'easy';
+
+function renderMenu() {
+  const sl = document.getElementById('song-list');
+  sl.innerHTML = SONGS.map(s => {
+    const h = getHS(s.id, curDiff);
+    return `<div class="song-card" data-id="${s.id}">
+      <div><h3 style="color:${s.color}">${s.name}</h3>
+           <div class="meta">${s.artist} · ${s.bpm} BPM</div></div>
+      ${h ? `<div class="song-hs">${h.toLocaleString()}</div>` : ''}
+    </div>`;
+  }).join('');
+
+  sl.querySelectorAll('.song-card').forEach(el => {
+    el.onclick = () => beginGame(SONGS.find(s => s.id === el.dataset.id), curDiff);
+  });
+
+  document.querySelectorAll('.diff-btn').forEach(btn => {
+    btn.classList.toggle('on', btn.dataset.d === curDiff);
+    btn.onclick = () => { curDiff = btn.dataset.d; renderMenu(); };
+  });
+}
+
+// ══════════════════════════════════════
+//  GAME STATE
+// ══════════════════════════════════════
+const TRAVEL   = 1800;  // ms note travel time
+const NOTE_H   = 28;    // px
+const HIT_BOT  = 92;    // px from bottom to hit line
+const LW       = 100;   // lane width px  (400 / 4)
+const PAD      = 5;
+const P_WIN    = 55;    // perfect window ms
+const G_WIN    = 110;   // good window
+const M_WIN    = 155;   // miss cutoff
+
+let G = {};
+
+function newG(song, diff) {
+  return {
+    song, diff,
+    notes:  buildMap(song.bpm, diff, song.dur),
+    active: [],   // { el, time, lane, hit, miss }
+    idx:    0,
+    score:  0, combo: 0, max: 0,
+    cnt:    { p:0, g:0, m:0 },
+    t0:     null,
+    paused: false, pStart: null, pTotal: 0,
+    live:   false, raf: null,
+  };
+}
+
+// ── elapsed time accounting for pauses ──
+function el() { return performance.now() - G.t0 - G.pTotal; }
+
+// ══════════════════════════════════════
+//  GAME START
+// ══════════════════════════════════════
+function beginGame(song, diff) {
+  ensureAC();
+  G = newG(song, diff);
+  document.getElementById('nl').innerHTML = '';
+  document.getElementById('hud-score').textContent = '0';
+  document.getElementById('hud-combo').textContent = '';
+  document.getElementById('hud-title').textContent = `${song.name} · ${diff.toUpperCase()}`;
+  document.getElementById('progress').style.width = '0%';
+  show('game');
+  countdown(3, () => {
+    G.t0 = performance.now(); G.live = true;
+    startBeat(song.bpm);
+    G.raf = requestAnimationFrame(loop);
+  });
+}
+
+function countdown(n, cb) {
+  const el = document.getElementById('cd');
+  el.classList.remove('hide');
+  const colors = ['rgba(255,255,255,.9)','rgba(255,255,255,.9)','rgba(255,255,255,.9)','#ffd60a'];
+  const labels = [String(n), String(n-1), String(n-2), 'GO!'];
+
+  let i = 0;
+  function tick() {
+    el.textContent = labels[i];
+    el.style.color  = colors[i];
+    if (i < labels.length - 1) { i++; setTimeout(tick, 750); }
+    else setTimeout(() => { el.classList.add('hide'); cb(); }, 380);
+  }
+  tick();
+}
+
+// ══════════════════════════════════════
+//  GAME LOOP
+// ══════════════════════════════════════
+function loop() {
+  if (!G.live) return;
+  const t = el();
+
+  // spawn
+  while (G.idx < G.notes.length && t >= G.notes[G.idx].time - TRAVEL) {
+    spawn(G.notes[G.idx]); G.idx++;
+  }
+
+  // update + auto-miss
+  tick(t);
+
+  // HUD
+  document.getElementById('hud-score').textContent = G.score.toLocaleString();
+  document.getElementById('progress').style.width =
+    `${Math.min(100, t / G.song.dur * 100)}%`;
+
+  // end
+  if (t >= G.song.dur + 2000 ||
+      (t > G.song.dur && G.active.length === 0 && G.idx >= G.notes.length)) {
+    endGame(); return;
+  }
+  G.raf = requestAnimationFrame(loop);
+}
+
+// ══════════════════════════════════════
+//  NOTE LOGIC
+// ══════════════════════════════════════
+function spawn(note) {
+  const e = document.createElement('div');
+  e.className = 'nt'; e.dataset.l = note.lane;
+  const x = note.lane * LW + PAD;
+  e.style.cssText = `left:${x}px; width:${LW - PAD*2}px; height:${NOTE_H}px; top:-${NOTE_H}px;`;
+  document.getElementById('nl').appendChild(e);
+  G.active.push({ el:e, time:note.time, lane:note.lane, hit:false, miss:false });
+}
+
+function tick(t) {
+  const H = document.getElementById('game-wrap').offsetHeight;
+  const hitY = H - HIT_BOT;
+
+  for (const n of G.active) {
+    if (n.hit || n.miss) continue;
+    const until = n.time - t;
+    const ratio = until / TRAVEL;
+    n.el.style.top = `${hitY * (1 - ratio) - NOTE_H * ratio}px`;
+
+    if (t - n.time > M_WIN) {
+      n.miss = true; n.el.remove(); doMiss(n);
+    }
+  }
+  G.active = G.active.filter(n => !n.hit && !n.miss);
+}
+
+// ══════════════════════════════════════
+//  INPUT
+// ══════════════════════════════════════
+const KEYS = { d:0, f:1, j:2, k:3 };
+
+document.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const lane = KEYS[e.key.toLowerCase()];
+  if (lane !== undefined && G.live) press(lane);
+  if (e.key === 'Escape' && G.live) togglePause();
+});
+document.addEventListener('keyup', e => {
+  const lane = KEYS[e.key.toLowerCase()];
+  if (lane !== undefined) release(lane);
+});
+
+document.querySelectorAll('.kb').forEach(btn => {
+  btn.addEventListener('pointerdown',  ev => { ev.preventDefault(); if(G.live) press(+btn.dataset.l); });
+  btn.addEventListener('pointerup',    ev => { ev.preventDefault(); release(+btn.dataset.l); });
+  btn.addEventListener('pointerleave', ev => { release(+btn.dataset.l); });
+});
+
+function press(lane) {
+  document.querySelector(`.kb[data-l="${lane}"]`).classList.add('on');
+  document.querySelector(`.lane[data-l="${lane}"]`).classList.add('lit');
+  if (!G.live || G.paused) return;
+
+  const t = el();
+  let best = null, bestD = Infinity;
+  for (const n of G.active) {
+    if (n.lane !== lane || n.hit || n.miss) continue;
+    const d = Math.abs(t - n.time);
+    if (d < bestD) { bestD = d; best = n; }
+  }
+  if (best && bestD <= M_WIN) {
+    best.hit = true; best.el.remove();
+    playHit(lane);
+    bestD <= P_WIN ? doPerfect(best) : doGood(best);
+  }
+}
+
+function release(lane) {
+  const kb = document.querySelector(`.kb[data-l="${lane}"]`);
+  const ln = document.querySelector(`.lane[data-l="${lane}"]`);
+  if (kb) kb.classList.remove('on');
+  if (ln) ln.classList.remove('lit');
+}
+
+// ══════════════════════════════════════
+//  SCORING
+// ══════════════════════════════════════
+function doPerfect(n) {
+  G.cnt.p++; G.combo++;
+  if (G.combo > G.max) G.max = G.combo;
+  G.score += Math.min(G.combo, 20) * 300;
+  judge('PERFECT', '#ffd60a', n.lane);
+  updCombo();
+}
+function doGood(n) {
+  G.cnt.g++; G.combo++;
+  if (G.combo > G.max) G.max = G.combo;
+  G.score += Math.min(G.combo, 20) * 100;
+  judge('GOOD', '#3a86ff', n.lane);
+  updCombo();
+}
+function doMiss(n) {
+  G.cnt.m++; G.combo = 0;
+  playMiss();
+  judge('MISS', '#ff006e', n.lane);
+  updCombo();
+}
+function updCombo() {
+  document.getElementById('hud-combo').textContent = G.combo >= 4 ? `${G.combo} COMBO` : '';
+}
+
+function judge(text, color, lane) {
+  const H = document.getElementById('game-wrap').offsetHeight;
+  const y = H - HIT_BOT - 58;
+  const x = lane * LW + LW / 2;
+  const e = document.createElement('div');
+  e.className = 'jt'; e.textContent = text;
+  e.style.cssText = `color:${color}; left:${x}px; top:${y}px;`;
+  document.getElementById('nl').appendChild(e);
+  setTimeout(() => e.remove(), 430);
+}
+
+// ══════════════════════════════════════
+//  PAUSE
+// ══════════════════════════════════════
+function togglePause() {
+  if (!G.live) return;
+  G.paused = !G.paused;
+  if (G.paused) {
+    G.pStart = performance.now();
+    cancelAnimationFrame(G.raf); stopBeat();
+    document.getElementById('po').classList.add('show');
+  } else {
+    G.pTotal += performance.now() - G.pStart;
+    document.getElementById('po').classList.remove('show');
+    startBeat(G.song.bpm);
+    G.raf = requestAnimationFrame(loop);
+  }
+}
+
+document.getElementById('btn-resume').onclick = () => { if (G.paused) togglePause(); };
+document.getElementById('btn-quit').onclick   = () => {
+  G.live = false; stopBeat();
+  cancelAnimationFrame(G.raf);
+  document.getElementById('po').classList.remove('show');
+  renderMenu(); show('menu');
+};
+
+// ══════════════════════════════════════
+//  GAME END
+// ══════════════════════════════════════
+function endGame() {
+  G.live = false;
+  cancelAnimationFrame(G.raf); stopBeat();
+
+  const prev = getHS(G.song.id, G.diff);
+  setHS(G.song.id, G.diff, G.score);
+  const isNew = G.score > prev;
+
+  const total = G.cnt.p + G.cnt.g + G.cnt.m;
+  const acc   = total > 0 ? (G.cnt.p + G.cnt.g * .5) / total : 0;
+  const [grade, gc] =
+    acc >= .97 ? ['S','#ffd60a'] :
+    acc >= .88 ? ['A','#3a86ff'] :
+    acc >= .75 ? ['B','#8338ec'] :
+    acc >= .60 ? ['C','#ff006e'] : ['D','rgba(255,255,255,.35)'];
+
+  document.getElementById('r-song').textContent  = `${G.song.name} · ${G.diff.toUpperCase()}`;
+  document.getElementById('r-grade').textContent = grade;
+  document.getElementById('r-grade').style.color = gc;
+  document.getElementById('r-score').textContent = G.score.toLocaleString();
+  document.getElementById('r-p').textContent     = G.cnt.p;
+  document.getElementById('r-g').textContent     = G.cnt.g;
+  document.getElementById('r-m').textContent     = G.cnt.m;
+  document.getElementById('r-c').textContent     = G.max;
+  document.getElementById('r-hs').textContent    =
+    isNew && G.score > 0 ? '★ 신기록!'
+    : prev > 0 ? `최고기록: ${prev.toLocaleString()}`
+    : '';
+
+  show('result');
+}
+
+document.getElementById('btn-retry').onclick = () => beginGame(G.song, G.diff);
+document.getElementById('btn-menu').onclick  = () => { renderMenu(); show('menu'); };
+
+// ══════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════
+renderMenu();
+</script>
+</body>
+</html>
